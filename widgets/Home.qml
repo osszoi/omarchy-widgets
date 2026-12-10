@@ -1,4 +1,5 @@
 import QtQuick
+import "../lib/data.js" as Data
 
 // A few things from Home Assistant. Anything marked "hold" needs a one second press, so a stray click
 // on the desktop cannot open a door.
@@ -14,9 +15,7 @@ Item {
   readonly property int down: host.rows > 1 ? 2 : 1
   readonly property var shown: tiles.slice(0, across * down)
   readonly property var answer: hass.result || ({})
-  readonly property string notice: hass.problem === "token" ? "Add a Home Assistant token in\n~/.config/omarchy-widgets/home-assistant.json"
-    : hass.problem === "offline" ? "Home Assistant is not answering"
-    : hass.problem !== "" ? "Home Assistant refused the request"
+  readonly property string notice: hass.notice !== "" ? hass.notice
     : tiles.length === 0 ? "Pick what to show: add tiles to this widget's cfg in\n~/.config/omarchy-widgets/layout.json" : ""
 
   readonly property var icons: ({
@@ -25,10 +24,6 @@ Item {
     scene: "M12 2l2.2 6.3L20 10l-5.8 1.7L12 18l-2.2-6.3L4 10l5.8-1.7zM19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z",
     switch: "M7 7h10a5 5 0 0 1 0 10H7A5 5 0 0 1 7 7zm10 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"
   })
-
-  function safe(id) {
-    return String(id || "").replace(/[^a-z0-9_.]/g, "")
-  }
 
   function stateOf(entity) {
     var list = answer.tiles || []
@@ -47,9 +42,9 @@ Item {
     id: hass
     live: widget.host.live
     template: {
-      var ids = widget.shown.map(function(tile) { return "'" + widget.safe(tile.entity) + "'" }).join(",")
+      var ids = widget.shown.map(function(tile) { return "'" + Data.entityId(tile.entity) + "'" }).join(",")
       var chips = widget.chips.map(function(chip) {
-        var id = widget.safe(chip.entity)
+        var id = Data.entityId(chip.entity)
         return "{\"id\":\"" + id + "\",\"state\":{{ states('" + id + "')|tojson }},\"unit\":{{ (state_attr('" + id + "','unit_of_measurement') or '')|tojson }}}"
       }).join(",")
       return "{% set ids = [" + ids + "] %}{\"tiles\":[{% for e in ids %}{\"id\":{{ e|tojson }},\"state\":{{ states(e)|tojson }},\"brightness\":{{ (state_attr(e,'brightness') or 0)|tojson }}}"

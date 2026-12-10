@@ -214,7 +214,9 @@ Item {
       Component { id: home; Home { host: slot } }
       Component { id: printer; Printer { host: slot } }
       Component { id: system; System { host: slot } }
-      readonly property var parts: ({ agenda: agenda, cams: cams, playing: playing, gpu: gpu, budget: budget, home: home, printer: printer, system: system })
+      Component { id: heating; Heating { host: slot } }
+      Component { id: gas; Gas { host: slot } }
+      readonly property var parts: ({ agenda: agenda, cams: cams, playing: playing, gpu: gpu, budget: budget, home: home, printer: printer, system: system, heating: heating, gas: gas })
 
       Tile {
         anchors.fill: parent

@@ -139,3 +139,82 @@ assert.strictEqual(D.printer({ "sensor.a1_ams_1_tray_1": { s: "Bambu PLA Basic",
 assert.strictEqual(D.printer({}).found, false)
 assert.strictEqual(D.printer({ "sensor.a1_print_status": { s: "finish" } }).busy, false)
 console.log("printer ok")
+
+// heating
+assert.strictEqual(D.haTime("2026-12-09T18:00:05.330751+00:00"), Date.UTC(2026, 11, 9, 18, 0, 5, 330))
+assert.strictEqual(D.haTime("2026-12-09T15:29:42+00:00"), Date.UTC(2026, 11, 9, 15, 29, 42))
+assert.strictEqual(D.haTime("unknown"), null)
+assert.strictEqual(D.amount(4.836, "EUR"), "4.84 €")
+assert.strictEqual(D.amount(null, "EUR"), "—")
+assert.strictEqual(D.amount(3, "kWh"), "3.00 kWh")
+
+let h = D.heating({ mode: "heat", room: 19.5, target: 20, action: "idle", min: 7, max: 35, step: 0.5, boiler: "on", hours: "4.058", status: " Minimum until 19:00 " })
+assert.strictEqual(h.found, true)
+assert.strictEqual(h.heating, true, "the boiler wins over hvac_action")
+assert.strictEqual(h.hours, 4.058)
+assert.strictEqual(h.status, "Minimum until 19:00")
+assert.strictEqual(D.heating({ mode: "heat", action: "heating", boiler: "unavailable" }).heating, true, "no boiler reading falls back to hvac_action")
+assert.strictEqual(D.heating({ mode: "heat", action: "heating", boiler: null }).heating, true)
+assert.strictEqual(D.heating({ mode: "off", target: 20 }).target, null, "an off thermostat has no target to step")
+assert.strictEqual(D.heating({ mode: "unavailable" }).found, false)
+assert.strictEqual(D.heating({ mode: "heat", hours: "unknown" }).hours, null)
+assert.strictEqual(D.nudge(20, 1, h), 20.5)
+assert.strictEqual(D.nudge(20.3, -1, h), 20, "back on the thermostat's grid")
+assert.strictEqual(D.nudge(35, 1, h), 35)
+assert.strictEqual(D.nudge(7, -1, h), 7)
+
+const iso = ms => new Date(ms).toISOString().replace("Z", "+00:00")
+const t0 = Date.UTC(2026, 11, 9, 16, 0)
+const min = n => t0 + n * 60000
+const chart = D.heatChart([
+  [{ entity_id: "binary_sensor.boiler", state: "off", last_changed: iso(t0) }, { state: "on", last_changed: iso(min(60)) }, { state: "off", last_changed: iso(min(120)) }, { state: "on", last_changed: iso(min(300)) }],
+  [
+    { entity_id: "climate.t", state: "heat", attributes: { current_temperature: 19.5, temperature: 20, hvac_action: "idle" }, last_changed: iso(t0) },
+    { state: "heat", attributes: { current_temperature: 20, temperature: 20 }, last_changed: iso(min(30)) },
+    { state: "heat", attributes: { current_temperature: 19.5, temperature: 20 }, last_changed: iso(min(31)) },
+    { state: "heat", attributes: { current_temperature: 21, temperature: 22 }, last_changed: iso(min(90)) },
+    { state: "off", attributes: { current_temperature: 20 }, last_changed: iso(min(200)) },
+    { state: "heat", attributes: { current_temperature: null, temperature: 20 }, last_changed: iso(min(210)) }
+  ]
+], "climate.t", "binary_sensor.boiler", t0, min(360))
+assert.deepStrictEqual(plain(chart.bands), [{ from: min(60), to: min(120) }, { from: min(300), to: min(360) }], "a boiler still on runs to now")
+assert.deepStrictEqual(plain(chart.room[0].map(p => p.v)), [19.5, 19.5, 19.5, 19.5, 21, 21, 20, 20], "the 20 that lasted a minute is dropped")
+assert.strictEqual(chart.room[0][chart.room[0].length - 1].t, min(360))
+assert.strictEqual(chart.target.length, 1, "the target ends while the thermostat is off")
+assert.strictEqual(chart.target[0][chart.target[0].length - 1].v, 22)
+assert.deepStrictEqual([chart.lo, chart.hi], [19, 22])
+assert.deepStrictEqual(plain(D.heatChart([], "climate.t", "", t0, min(60))).room, [])
+const fromAction = D.heatChart([[
+  { entity_id: "climate.t", state: "heat", attributes: { current_temperature: 19, temperature: 20, hvac_action: "heating" }, last_changed: iso(t0 - 3600000) },
+  { state: "heat", attributes: { current_temperature: 20, temperature: 20, hvac_action: "idle" }, last_changed: iso(min(45)) }
+]], "climate.t", "", t0, min(60))
+assert.deepStrictEqual(plain(fromAction.bands), [{ from: t0, to: min(45) }], "no boiler entity: bands from hvac_action, clipped to the window")
+assert.deepStrictEqual([fromAction.lo, fromAction.hi], [19, 21], "at least two degrees tall")
+
+const ticked = D.ticks(new Date(2026, 11, 9, 16, 30).getTime(), new Date(2026, 11, 10, 16, 30).getTime(), 6)
+assert.deepStrictEqual(plain(ticked).map(ms => new Date(ms).getHours()), [18, 0, 6, 12])
+console.log("heating ok")
+
+// gas per day
+const now = new Date(2026, 11, 10, 18, 2)
+const day = (d, h, m) => new Date(2026, 11, d, h, m || 0).toISOString()
+const rows = [
+  { entity_id: "sensor.gas_cost_today", state: "7.01", last_changed: new Date(2026, 11, 4).toISOString() },
+  { state: "0.0", last_changed: day(7, 0, 0) },
+  { state: "6.97", last_changed: day(7, 21) },
+  { state: "unknown", last_changed: day(8, 3) },
+  { state: "0", last_changed: day(8, 0, 1) },
+  { state: "7.94", last_changed: day(8, 22) },
+  { state: "4.80", last_changed: day(10, 12) }
+]
+let days = D.perDay(rows, now, 7, 4.84)
+assert.deepStrictEqual(plain(days.map(d => d.label)), ["F", "S", "S", "M", "T", "W", "T"])
+assert.deepStrictEqual(plain(days.map(d => d.value)), [null, null, null, 6.97, 7.94, null, 4.84], "the carried-over 7.01 at the start is not Friday's")
+assert.strictEqual(D.perDay(rows, now, 7, null)[6].value, 4.8, "no live reading: what the history caught")
+assert.strictEqual(D.perDay([], now, 7, null).length, 7)
+console.log("gas ok")
+
+assert.strictEqual(D.entityId("climate.thermostat"), "climate.thermostat")
+assert.strictEqual(D.entityId("light.x') }}{{ 1"), "light.x1", "nothing that could break out of the template")
+assert.strictEqual(D.entityId(undefined), "")
+console.log("entity ids ok")

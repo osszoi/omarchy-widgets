@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// One template request to Home Assistant every few seconds while the tile can be seen, plus service calls.
+// One template request to Home Assistant every few seconds while the tile can be seen, plus service calls and history.
 // The address and token live in ~/.config/omarchy-widgets/home-assistant.json: { "url": "...", "token": "..." }
 Item {
   id: hass
@@ -13,6 +13,9 @@ Item {
   property var result: null
   // "" fine, "token" none or refused, "offline" no answer, "template" Home Assistant could not render it
   property string problem: "token"
+  readonly property string notice: problem === "token" ? "Add a Home Assistant token in\n~/.config/omarchy-widgets/home-assistant.json"
+    : problem === "offline" ? "Home Assistant is not answering"
+    : problem !== "" ? "Home Assistant refused the request" : ""
 
   property string url: "http://localhost:8123"
   property string token: ""
@@ -25,16 +28,35 @@ Item {
   // an answer must not arrive for a tile that is already gone
   Component.onDestruction: asked.forEach(function(request) { request.abort() })
 
-  function post(path, body, done) {
+  function send(method, path, body, done) {
     var request = new XMLHttpRequest()
     asked = asked.filter(function(old) { return old.readyState !== XMLHttpRequest.DONE }).concat([request])
     request.onreadystatechange = function() {
       if (request.readyState === XMLHttpRequest.DONE) done(request.status, request.responseText)
     }
-    request.open("POST", url.replace(/\/+$/, "") + path)
+    request.open(method, url.replace(/\/+$/, "") + path)
     request.setRequestHeader("Authorization", "Bearer " + token)
+    if (body === null) {
+      request.send()
+      return
+    }
     request.setRequestHeader("Content-Type", "application/json")
     request.send(JSON.stringify(body))
+  }
+
+  function post(path, body, done) {
+    send("POST", path, body, done)
+  }
+
+  // done(json) only when Home Assistant answered with something that parses
+  function get(path, done) {
+    if (token === "") return
+    send("GET", path, null, function(status, text) {
+      if (status !== 200) return
+      var answer
+      try { answer = JSON.parse(text) } catch (error) { return }
+      done(answer)
+    })
   }
 
   function refresh() {

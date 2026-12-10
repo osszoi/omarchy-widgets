@@ -9,8 +9,7 @@ Item {
   readonly property bool wide: host.cols > 1
   readonly property var view: Data.printer(hass.result)
   readonly property string notice: hass.problem === "token" ? "Home Assistant token missing"
-    : hass.problem === "offline" ? "Home Assistant is not answering"
-    : hass.problem !== "" ? "Home Assistant refused the request"
+    : hass.notice !== "" ? hass.notice
     : !view.found ? "No printer in Home Assistant yet" : ""
 
   Hass {

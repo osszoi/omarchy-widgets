@@ -12,6 +12,8 @@ iPhone-style widgets on the Omarchy desktop: frosted glass tiles on a grid, unde
 | Budget | what is left of the month | `~/.cache/omarchy-budget/state.json` (eduardo.budget) |
 | Home | lights, scenes, doors, who is home | Home Assistant |
 | 3D Printer | progress, time left, layers, AMS | Home Assistant's `bambu_lab` integration |
+| Heating | room temperature, target with -/+, the boiler, the last 24 h at 2x2 | Home Assistant |
+| Gas | what gas costs today and this month, the last 7 days at 2x1 | Home Assistant |
 
 ## Install
 
@@ -41,6 +43,8 @@ The layout is `~/.config/omarchy-widgets/layout.json`. Each item can carry a `cf
 |---|---|
 | Cameras | `frigate` (default `http://localhost:5000`), `fps` (0.2 to 5, default 1), `names` `{ id: "Name" }`, `skip` `[ids]`, `stream` (default `rtsp://localhost:8554/{cam}`), `streams` `[{ id, name, url }]` |
 | Home | `tiles` `[{ entity, name, hold, icon }]`, `chips` `[{ entity, label, quiet }]` |
+| Heating | `climate`, and optionally `boiler` (on while it burns, else the climate's `hvac_action`), `hours` (heating hours today), `status` (a Jinja template Home Assistant renders into one line, e.g. `Minimum until 19:00`) |
+| Gas | `today` (a sensor that starts from zero every midnight), and optionally `month` and `forecast` |
 
 `streams` are cameras Frigate does not decode, such as an on-demand one in its restreamer. One `ffmpeg` per stream
 writes a still a second, and only once the tile has been in view for two seconds; it stops the moment the tile is
